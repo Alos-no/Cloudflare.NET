@@ -12,6 +12,10 @@ public record R2Result(
   long EgressBytes      = 0
 )
 {
+  /// <summary>The entity tag R2 answered for the stored object, exactly as answered, quotes included.</summary>
+  /// <remarks>Set by the upload calls and the multipart completion; <c>null</c> on every other result and on a sum of two results.</remarks>
+  public string? ETag { get; init; }
+
   /// <summary>Combines two R2Result instances by summing their metrics.</summary>
   /// <param name="a">The first result.</param>
   /// <param name="b">The second result.</param>

@@ -92,6 +92,25 @@ public class R2ClientUnitTests
   }
 
   [Fact]
+  public async Task UploadSinglePartAsync_OnSuccess_AnswersTheEntityTagOfTheStoredObject()
+  {
+    // Arrange
+    using var stream = new MemoryStream(new byte[1024]);
+
+    _mockS3Client
+      .Setup(c => c.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))
+      .ReturnsAsync(new PutObjectResponse { ETag = "\"stored-etag\"" });
+
+    // Act
+    var result = await _sut.UploadSinglePartAsync("bucket", "key", stream);
+
+    // Assert
+    result.ETag.Should().Be("\"stored-etag\"");
+    result.ClassAOperations.Should().Be(1);
+    result.IngressBytes.Should().Be(1024);
+  }
+
+  [Fact]
   public async Task UploadAsync_WithLargeFile_UsesMultipartUpload()
   {
     // Arrange
@@ -107,7 +126,7 @@ public class R2ClientUnitTests
       .ReturnsAsync((UploadPartRequest req, CancellationToken _) => new UploadPartResponse { PartNumber = req.PartNumber, ETag = "etag" });
     _mockS3Client
       .Setup(c => c.CompleteMultipartUploadAsync(It.IsAny<CompleteMultipartUploadRequest>(), It.IsAny<CancellationToken>()))
-      .ReturnsAsync(new CompleteMultipartUploadResponse());
+      .ReturnsAsync(new CompleteMultipartUploadResponse { ETag = "\"assembled-etag-2\"" });
 
     // Act
     var result = await _sut.UploadAsync("bucket", "key", stream);
@@ -123,6 +142,7 @@ public class R2ClientUnitTests
 
     result.ClassAOperations.Should().Be(1 + 2 + 1); // Init + 2 parts + Complete
     result.IngressBytes.Should().Be(sixtyMb);
+    result.ETag.Should().Be("\"assembled-etag-2\"");
   }
 
   [Fact]

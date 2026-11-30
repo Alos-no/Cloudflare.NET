@@ -209,10 +209,10 @@ public class R2Client : IR2Client, IDisposable
       if (checksum is not null)
         ApplyChecksum(request, checksum);
 
-      await _s3Client.PutObjectAsync(request, cancellationToken);
+      var response = await _s3Client.PutObjectAsync(request, cancellationToken);
       _logger.UploadedSinglePart(bucketName, objectKey);
 
-      return new R2Result(1, IngressBytes: ingressBytes);
+      return new R2Result(1, IngressBytes: ingressBytes) { ETag = response.ETag };
     }
     catch (AmazonS3Exception ex)
     {
@@ -347,7 +347,7 @@ public class R2Client : IR2Client, IDisposable
 
       _logger.UploadedMultipart(bucketName, objectKey);
 
-      return totalMetrics with { IngressBytes = fileSize };
+      return totalMetrics with { IngressBytes = fileSize, ETag = completeResult.ETag };
     }
     catch (Exception ex)
     {
@@ -1303,10 +1303,10 @@ public class R2Client : IR2Client, IDisposable
         PartETags  = parts.ToList()
       };
 
-      await _s3Client.CompleteMultipartUploadAsync(request, cancellationToken);
+      var response = await _s3Client.CompleteMultipartUploadAsync(request, cancellationToken);
       _logger.CompletedMultipartUpload(bucketName, objectKey);
 
-      return metrics;
+      return metrics with { ETag = response.ETag };
     }
     catch (AmazonS3Exception ex)
     {
