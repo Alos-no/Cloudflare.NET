@@ -425,13 +425,20 @@ public class KvApiIntegrationTests : IClassFixture<CloudflareApiTestFixture>, IA
     // Act
     await _sut.DeleteValueAsync(_namespaceId, key);
 
-    // Assert - Value should no longer exist (retry for eventual consistency)
-    const int maxRetries = 10;
-    string? afterDelete = value;
-    for (var attempt = 1; attempt <= maxRetries && afterDelete is not null; attempt++)
-      afterDelete = await _sut.GetValueAsync(_namespaceId, key);
+    // Assert. A KV read is eventually consistent: a just-deleted key can still answer its value
+    // (observed in CI on 2026-11-30, ten immediate reads within one second), so poll until the
+    // value is gone or the deadline expires, mirroring ListKeysAsync_WithPrefix_FiltersCorrectly.
+    var       deadline     = DateTime.UtcNow + TimeSpan.FromSeconds(120);
+    const int retryDelayMs = 5000;
+    var       afterDelete  = await _sut.GetValueAsync(_namespaceId, key);
 
-    afterDelete.Should().BeNull($"the key should be deleted after {maxRetries} retries");
+    while (afterDelete is not null && DateTime.UtcNow < deadline)
+    {
+      await Task.Delay(retryDelayMs);
+      afterDelete = await _sut.GetValueAsync(_namespaceId, key);
+    }
+
+    afterDelete.Should().BeNull("the key should be deleted within the propagation deadline");
   }
 
   /// <summary>Verifies that deleting a non-existent key does not throw an error.</summary>
